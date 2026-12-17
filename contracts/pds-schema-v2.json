@@ -1,0 +1,113 @@
+{
+  "schema_version": "pds-v2",
+  "database": "PostgreSQL",
+  "schema": "public",
+  "date_rules": {
+    "plan_period": "start_date and end_date are stored as date in YYYY-MM-DD. end_date must be on or after start_date.",
+    "due_date": "Stored as date in YYYY-MM-DD.",
+    "execution_times": "Input and display use Asia/Seoul. Instants are stored as timestamptz.",
+    "overdue": "An active task is overdue when completed_at is null and due_date is earlier than today in Asia/Seoul.",
+    "duration_unit": "minutes",
+    "actual_minutes": "Floor of elapsed seconds from started_at to ended_at divided by 60. Each execution record must last at least one minute."
+  },
+  "tables": {
+    "pds_plans": {
+      "primary_key": "id",
+      "columns": {
+        "id": "uuid",
+        "title": "text",
+        "start_date": "date",
+        "end_date": "date",
+        "priority": "text",
+        "success_criteria": "text",
+        "estimated_minutes": "integer",
+        "created_at": "timestamptz"
+      },
+      "rules": ["Priority is high, medium or low.", "Estimated minutes must be positive."]
+    },
+    "pds_plan_revisions": {
+      "primary_key": "id",
+      "columns": {
+        "id": "bigint identity",
+        "plan_id": "uuid",
+        "title": "text",
+        "start_date": "date",
+        "end_date": "date",
+        "priority": "text",
+        "success_criteria": "text",
+        "estimated_minutes": "integer",
+        "saved_at": "timestamptz"
+      },
+      "foreign_keys": {"plan_id": "pds_plans.id"},
+      "rules": ["Plan creation and edits save snapshots under the same plan ID."]
+    },
+    "pds_tasks": {
+      "primary_key": "id",
+      "columns": {
+        "id": "uuid",
+        "plan_id": "uuid",
+        "title": "text",
+        "due_date": "date",
+        "priority": "text",
+        "tags": "text[]",
+        "estimated_minutes": "integer",
+        "created_at": "timestamptz",
+        "completed_at": "timestamptz",
+        "deleted_at": "timestamptz"
+      },
+      "nullable": ["completed_at", "deleted_at"],
+      "foreign_keys": {"plan_id": "pds_plans.id"},
+      "rules": ["A null completed_at means open.", "A null deleted_at means active."]
+    },
+    "pds_execution_logs": {
+      "primary_key": "id",
+      "columns": {
+        "id": "uuid",
+        "task_id": "uuid",
+        "started_at": "timestamptz",
+        "ended_at": "timestamptz",
+        "actual_minutes": "integer generated stored",
+        "blocker_reason": "text",
+        "created_at": "timestamptz"
+      },
+      "foreign_keys": {"task_id": "pds_tasks.id"}
+    },
+    "pds_completion_events": {
+      "primary_key": "id",
+      "columns": {
+        "id": "uuid",
+        "task_id": "uuid",
+        "completed_at": "timestamptz",
+        "reopened_at": "timestamptz"
+      },
+      "nullable": ["reopened_at"],
+      "foreign_keys": {"task_id": "pds_tasks.id"},
+      "rules": ["At most one event per task may have a null reopened_at."]
+    },
+    "pds_reviews": {
+      "primary_key": "id",
+      "columns": {
+        "id": "uuid",
+        "plan_id": "uuid",
+        "next_plan_id": "uuid",
+        "improvement": "text",
+        "created_at": "timestamptz"
+      },
+      "foreign_keys": {
+        "plan_id": "pds_plans.id",
+        "next_plan_id": "pds_plans.id"
+      },
+      "rules": ["One improvement per source plan.", "The next plan ID must differ from the source plan ID."]
+    }
+  },
+  "review_summary": {
+    "database_function": "public.pds_review_summary(uuid)",
+    "planned": "Count of active tasks in the selected plan.",
+    "completed": "Count of active tasks with completed_at set.",
+    "blocked": "Count of active tasks with at least one non-empty blocker reason.",
+    "estimated_minutes": "Sum of estimated minutes on active tasks.",
+    "actual_minutes": "Sum of execution minutes linked to active tasks.",
+    "difference_minutes": "Actual minutes minus estimated minutes.",
+    "empty_result": "Counts and time totals are zero for a plan without active tasks."
+  }
+}
