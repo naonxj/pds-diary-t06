@@ -55,7 +55,7 @@ export async function handleTasks(req, res, url) {
     return json(res, 400, { error: '계획 또는 할 일 ID를 확인해 주세요.' });
   }
 
-  const endpoint = new URL('/rest/v1/pds_tasks', process.env.SUPABASE_URL);
+  const endpoint = new URL('/rest/v1/pds7_tasks', process.env.SUPABASE_URL);
   const options = {
     method: method === 'DELETE' ? 'PATCH' : method,
     headers: {
@@ -70,7 +70,7 @@ export async function handleTasks(req, res, url) {
     endpoint.searchParams.set('plan_id', `eq.${planId}`);
     endpoint.searchParams.set('deleted_at', 'is.null');
   }
-  if (method === 'PATCH' || method === 'DELETE') {
+  if (taskId && ['GET', 'PATCH', 'DELETE'].includes(method)) {
     endpoint.searchParams.set('id', `eq.${taskId}`);
   }
 

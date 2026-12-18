@@ -1,0 +1,153 @@
+<!doctype html>
+<html data-pds-diary lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Plan-Do-See 다이어리</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f5f7f5; color: #20332b; font: 16px/1.55 system-ui, sans-serif; }
+    main { max-width: 760px; margin: auto; padding: 24px; }
+    section, article { background: white; border: 1px solid #d6dfd9; border-radius: 12px; padding: 18px; margin: 14px 0; }
+    .notice { background: #fff3d7; padding: 12px; border-radius: 8px; }
+    form, label { display: grid; gap: 8px; }
+    input, select, textarea, button { font: inherit; padding: 7px 10px; }
+    textarea { min-height: 80px; }
+    button, summary { cursor: pointer; }
+    .details { white-space: pre-wrap; overflow-wrap: anywhere; }
+  </style>
+  <script src="/app.js" defer></script>
+  <script src="/tasks.js" defer></script>
+  <script src="/execution.js" defer></script>
+  <script src="/review.js" defer></script>
+
+    <style>
+      html[data-pds-diary]:not([data-auth-ready]) {
+        visibility: hidden;
+      }
+    </style>
+    <script src="/account.js"></script>
+  </head>
+<body>
+  <main>
+    <h1>Plan-Do-See 다이어리</h1>
+    <p class="notice">지금은 로그인이 없어 링크를 아는 사람은 누구나 볼 수 있습니다. 남이 봐도 괜찮은 내용만 넣으세요</p>
+
+    <section>
+      <h2 id="form-heading">계획 등록</h2>
+      <form id="plan-form">
+        <label>계획 제목 <input name="title" maxlength="120" required></label>
+        <label>시작일 <input name="start_date" type="date" required></label>
+        <label>종료일 <input name="end_date" type="date" required></label>
+        <label>우선순위
+          <select name="priority">
+            <option value="high">높음</option>
+            <option value="medium" selected>보통</option>
+            <option value="low">낮음</option>
+          </select>
+        </label>
+        <label>성공 기준 <textarea name="success_criteria" maxlength="1000" required></textarea></label>
+        <label>예상 시간(분) <input name="estimated_minutes" type="number" min="1" step="1" required></label>
+        <div>
+          <button type="submit">저장</button>
+          <button id="cancel-edit" type="button" hidden>수정 취소</button>
+        </div>
+      </form>
+      <p id="status" role="status"></p>
+    </section>
+
+    <section id="task-section">
+      <h2>계획의 할 일</h2>
+      <label>계획 <select id="task-plan"></select></label>
+
+      <h3 id="task-heading">할 일 등록</h3>
+      <form id="task-form">
+        <label>제목 <input name="title" maxlength="120" required></label>
+        <label>마감일 <input name="due_date" type="date" required></label>
+        <label>우선순위
+          <select name="priority">
+            <option value="high">높음</option>
+            <option value="medium" selected>보통</option>
+            <option value="low">낮음</option>
+          </select>
+        </label>
+        <label>태그 (쉼표로 구분) <input name="tags" maxlength="200"></label>
+        <label>예상 시간(분) <input name="estimated_minutes" type="number" min="1" max="2147483647" step="1" required></label>
+        <div>
+          <button type="submit">할 일 저장</button>
+          <button id="task-cancel" type="button" hidden>수정 취소</button>
+        </div>
+      </form>
+      <p id="task-status" role="status"></p>
+
+      <label>검색 <input id="task-search" type="search" placeholder="제목 또는 태그"></label>
+      <label>상태 필터
+        <select id="task-filter">
+          <option value="all">전체</option>
+          <option value="open">진행 중</option>
+          <option value="done">완료</option>
+        </select>
+      </label>
+      <label>정렬 기준
+        <select id="task-sort">
+          <option value="due">마감일 빠른 순</option>
+          <option value="priority">우선순위 높은 순</option>
+          <option value="estimate">예상 시간 짧은 순</option>
+        </select>
+      </label>
+      <p id="task-count"></p>
+      <div id="task-list"></div>
+    </section>
+
+    <section id="execution-section" hidden>
+      <h2 id="execution-heading">실행 기록</h2>
+      <p id="execution-estimate"></p>
+      <form id="execution-form">
+        <label>시작 시각 (서울 시간)
+          <input type="datetime-local" name="started_at" required>
+        </label>
+        <label>종료 시각 (서울 시간)
+          <input type="datetime-local" name="ended_at" required>
+        </label>
+        <label>막힘 사유 (선택)
+          <textarea name="blocker_reason" maxlength="1000"></textarea>
+        </label>
+        <button type="submit">실행 기록 저장</button>
+      </form>
+      <p id="execution-status" role="status"></p>
+      <div id="execution-list"></div>
+    </section>
+
+    <section id="review-section">
+      <h2>회고</h2>
+      <label>회고할 계획 <select id="review-plan"></select></label>
+      <p id="review-period"></p>
+      <div id="review-metrics" style="display:flex; flex-wrap:wrap; gap:8px"></div>
+      <p id="review-status" role="status"></p>
+
+      <div id="review-evidence" hidden>
+        <h3 id="review-evidence-heading" tabindex="-1"></h3>
+        <div id="review-evidence-list"></div>
+      </div>
+
+      <h3>다음 계획에 반영</h3>
+      <form id="review-form">
+        <label>다음 계획 <select name="next_plan_id" required></select></label>
+        <label>다음 계획의 성공 기준에 넣은 개선점
+          <textarea name="improvement" maxlength="500" required></textarea>
+        </label>
+        <div><button type="submit">개선점 연결</button></div>
+      </form>
+      <p id="review-saved"></p>
+    </section>
+
+    <section id="data-export">
+      <h2>기록 내보내기</h2>
+      <p><a href="/api/export" download="pds-diary-export.json">전체 기록 JSON 내보내기</a></p>
+    </section>
+
+    <h2>저장된 계획</h2>
+    <div id="plans"></div>
+  </main>
+</body>
+</html>

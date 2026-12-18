@@ -1,67 +1,94 @@
-const tables = {
-  plans: 'pds_plans',
-  plan_revisions: 'pds_plan_revisions',
-  tasks: 'pds_tasks',
-  execution_logs: 'pds_execution_logs',
-  completion_events: 'pds_completion_events',
-  reviews: 'pds_reviews',
-};
+﻿async function readTable(table, filters = {}) {
+  const url = new URL(`/rest/v1/${table}`, process.env.SUPABASE_URL);
 
-async function readTable(table) {
-  const endpoint = new URL(`/rest/v1/${table}`, process.env.SUPABASE_URL);
-  endpoint.searchParams.set('select', '*');
-  endpoint.searchParams.set('order', 'id.asc');
+  url.search = new URLSearchParams({
+    select: '*',
+    order: 'id.asc',
+    limit: '100',
+    ...filters
+  });
 
   const rows = [];
-  const pageSize = 100;
-  let offset = 0;
 
   while (true) {
-    endpoint.searchParams.set('offset', String(offset));
-    endpoint.searchParams.set('limit', String(pageSize));
-    const result = await fetch(endpoint, {
-      headers: { apikey: process.env.SUPABASE_SECRET_KEY },
-      signal: AbortSignal.timeout(10000),
-    });
-    if (!result.ok) throw new Error(`DB export failed: ${table}`);
+    url.searchParams.set('offset', String(rows.length));
 
-    const page = await result.json();
+    const response = await fetch(url, {
+      headers: { apikey: process.env.SUPABASE_SECRET_KEY },
+      signal: AbortSignal.timeout(10000)
+    });
+
+    if (!response.ok) throw new Error('Export lookup failed');
+
+    const page = await response.json();
+
     if (!page.length) return rows;
+
     rows.push(...page);
-    offset += page.length;
   }
 }
 
-export async function handleExport(req, res) {
+async function readChildren(table, foreignKey, parents) {
+  const rows = [];
+
+  for (const parent of parents) {
+    rows.push(...await readTable(table, {
+      [foreignKey]: `eq.${parent.id}`
+    }));
+  }
+
+  return rows;
+}
+
+export async function handleExport(req, res, userId) {
   if (req.method !== 'GET') {
     res.writeHead(405, { Allow: 'GET' });
-    res.end();
-    return;
+    return res.end();
   }
 
   try {
-    const entries = await Promise.all(
-      Object.entries(tables).map(async ([key, table]) => [key, await readTable(table)]),
-    );
+    const plans = await readTable('pds7_plans', {
+      owner_id: `eq.${userId}`
+    });
+
+    const [plan_revisions, tasks, reviews] = await Promise.all([
+      readChildren('pds7_plan_revisions', 'plan_id', plans),
+      readChildren('pds7_tasks', 'plan_id', plans),
+      readChildren('pds7_reviews', 'plan_id', plans)
+    ]);
+
+    const [execution_logs, completion_events] = await Promise.all([
+      readChildren('pds7_execution_logs', 'task_id', tasks),
+      readChildren('pds7_completion_events', 'task_id', tasks)
+    ]);
+
     const output = {
       schema_version: 'pds-v2',
       exported_at: new Date().toISOString(),
       display_timezone: 'Asia/Seoul',
       duration_unit: 'minutes',
-      ...Object.fromEntries(entries),
+      plans,
+      plan_revisions,
+      tasks,
+      execution_logs,
+      completion_events,
+      reviews
     };
 
     res.writeHead(200, {
       'Content-Type': 'application/json; charset=utf-8',
       'Content-Disposition': 'attachment; filename="pds-diary-export.json"',
-      'Cache-Control': 'no-store',
+      'Cache-Control': 'no-store'
     });
+
     res.end(JSON.stringify(output, null, 2));
+
   } catch {
     res.writeHead(502, {
-      'Content-Type': 'text/plain; charset=utf-8',
-      'Cache-Control': 'no-store',
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store'
     });
-    res.end('내보내기에 실패했습니다. 잠시 후 다시 시도해 주세요.');
+
+    res.end(JSON.stringify({ error: 'Export failed' }));
   }
 }

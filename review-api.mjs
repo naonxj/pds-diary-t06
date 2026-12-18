@@ -35,7 +35,7 @@ async function readJson(req) {
   }
 }
 
-export async function handleReview(req, res, url) {
+export async function handleReview(req, res, url, userId) {
   if (!['GET', 'POST'].includes(req.method)) {
     res.setHeader('Allow', 'GET, POST');
     return json(res, 405, { error: '지원하지 않는 요청입니다.' });
@@ -47,7 +47,7 @@ export async function handleReview(req, res, url) {
   }
 
   if (req.method === 'GET') {
-    const response = await db('rpc/pds_review_summary', {
+    const response = await db('rpc/pds7_review_summary', {
       method: 'POST', body: { p_plan_id: planId },
     });
     if (!response.ok) return json(res, 502, { error: '회고 집계를 불러오지 못했습니다.' });
@@ -64,8 +64,8 @@ export async function handleReview(req, res, url) {
     return json(res, 400, { error: '다른 계획을 선택하고 개선점을 입력해 주세요.' });
   }
 
-  const nextPlan = await db('pds_plans', {
-    query: { id: `eq.${nextId}`, select: 'id,success_criteria' },
+  const nextPlan = await db('pds7_plans', {
+    query: { id: `eq.${nextId}`, owner_id: `eq.${userId}`, select: 'id,success_criteria' },
   });
   if (!nextPlan.ok) return json(res, 502, { error: '다음 계획을 확인하지 못했습니다.' });
   const [target] = await nextPlan.json();
@@ -76,7 +76,7 @@ export async function handleReview(req, res, url) {
     });
   }
 
-  const saved = await db('pds_reviews', {
+  const saved = await db('pds7_reviews', {
     method: 'POST',
     query: { on_conflict: 'plan_id' },
     prefer: 'resolution=merge-duplicates,return=representation',

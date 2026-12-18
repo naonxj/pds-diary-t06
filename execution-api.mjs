@@ -54,7 +54,7 @@ export async function handleExecutionLogs(req, res, url) {
     return json(res, 400, { error: '계획과 할 일 ID를 확인해 주세요.' });
   }
 
-  const task = new URL('/rest/v1/pds_tasks', process.env.SUPABASE_URL);
+  const task = new URL('/rest/v1/pds7_tasks', process.env.SUPABASE_URL);
   task.search = new URLSearchParams({
     select: 'id', id: `eq.${taskId}`, plan_id: `eq.${planId}`, deleted_at: 'is.null',
   });
@@ -64,7 +64,7 @@ export async function handleExecutionLogs(req, res, url) {
     return json(res, 404, { error: '해당 계획에서 할 일을 찾을 수 없습니다.' });
   }
 
-  const endpoint = new URL('/rest/v1/pds_execution_logs', process.env.SUPABASE_URL);
+  const endpoint = new URL('/rest/v1/pds7_execution_logs', process.env.SUPABASE_URL);
   const options = { method: req.method };
   if (req.method === 'GET') {
     endpoint.search = new URLSearchParams({ task_id: `eq.${taskId}`, order: 'started_at.desc,id.desc' });

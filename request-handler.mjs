@@ -1,3 +1,5 @@
+import { handleAuth, getSession } from './auth-api.mjs';
+import { ownsPlan, taskBelongsToPlan } from './ownership.mjs';
 import { handleExport } from './export-api.mjs';
 import { handleReview } from './review-api.mjs';
 import { handleExecutionLogs } from './execution-api.mjs';
@@ -12,6 +14,8 @@ if (!SUPABASE_URL || !SUPABASE_SECRET_KEY) {
 
 const files = new Map([
   ['/', ['public/index.html', 'text/html; charset=utf-8']],
+  ['/diary.html', ['public/diary.html', 'text/html; charset=utf-8']],
+  ['/account.js', ['public/account.js', 'text/javascript; charset=utf-8']],
   ['/app.js', ['public/app.js', 'text/javascript; charset=utf-8']],
   ['/tasks.js', ['public/tasks.js', 'text/javascript; charset=utf-8']],
   ['/execution.js', ['public/execution.js', 'text/javascript; charset=utf-8']],
@@ -51,10 +55,48 @@ function parsePlan(input) {
 export async function handleRequest(req, res) {
   try {
     const url = new URL(req.url, 'http://localhost');
+
+    if (url.pathname === '/api/auth') {
+      return await handleAuth(req, res, url);
+    }
+
+    let user = null;
+
+    if (url.pathname.startsWith('/api/')) {
+      user = await getSession(req);
+
+      if (!user) {
+        return json(res, 401, { error: 'Authentication required' });
+      }
+
+      const origin = req.headers.origin;
+
+      if (req.method !== 'GET' && (
+        req.headers['sec-fetch-site'] === 'cross-site' ||
+        (origin && new URL(origin).host !== req.headers.host)
+      )) {
+        return json(res, 403, { error: 'Forbidden origin' });
+      }
+    }
+
+    if (['/api/tasks', '/api/execution-logs', '/api/review'].includes(url.pathname)) {
+      const planId = url.searchParams.get('planId');
+
+      if (!await ownsPlan(user.id, planId)) {
+        return json(res, 404, { error: 'Resource not found' });
+      }
+
+      if (url.pathname === '/api/tasks' &&
+          (url.searchParams.has('id') || ['PATCH', 'DELETE'].includes(req.method))) {
+        if (!await taskBelongsToPlan(planId, url.searchParams.get('id'))) {
+          return json(res, 404, { error: 'Resource not found' });
+        }
+      }
+    }
     if (url.pathname === '/api/tasks') return await handleTasks(req, res, url);
     if (url.pathname === '/api/execution-logs') return await handleExecutionLogs(req, res, url);
-    if (url.pathname === '/api/review') return await handleReview(req, res, url);
-    if (url.pathname === '/api/export') return await handleExport(req, res);
+    if (url.pathname === '/api/review') return await handleReview(req, res, url, user.id);
+    if (url.pathname === '/api/export') return await handleExport(req, res, user.id);
     const file = files.get(url.pathname);
     if (req.method === 'GET' && file) {
       const [path, type] = file;
@@ -70,7 +112,8 @@ export async function handleRequest(req, res) {
       return json(res, 405, { error: '지원하지 않는 요청입니다.' });
     }
 
-    const endpoint = new URL('/rest/v1/pds_plans', SUPABASE_URL);
+    const endpoint = new URL('/rest/v1/pds7_plans', SUPABASE_URL);
+    endpoint.searchParams.set('owner_id', `eq.${user.id}`);
     const options = {
       method: req.method,
       headers: {
@@ -82,9 +125,19 @@ export async function handleRequest(req, res) {
     };
 
     if (req.method === 'GET') {
-      endpoint.searchParams.set('select', '*,pds_plan_revisions(*)');
+      endpoint.searchParams.set('select', '*,pds_plan_revisions:pds7_plan_revisions(*)');
+
+      const requestedId = url.searchParams.get('id');
+
+      if (requestedId) {
+        if (!await ownsPlan(user.id, requestedId)) {
+          return json(res, 404, { error: 'Resource not found' });
+        }
+
+        endpoint.searchParams.set('id', `eq.${requestedId}`);
+      }
       endpoint.searchParams.set('order', 'created_at.desc,id.desc');
-      endpoint.searchParams.set('pds_plan_revisions.order', 'id.asc');
+      endpoint.searchParams.set('pds7_plan_revisions.order', 'id.asc');
     } else {
       req.setEncoding('utf8');
       let body = '';
@@ -113,6 +166,11 @@ export async function handleRequest(req, res) {
         }
         endpoint.searchParams.set('id', `eq.${id}`);
       }
+      if (req.method === 'POST') {
+        endpoint.searchParams.delete('owner_id');
+        plan.owner_id = user.id;
+      }
+
       options.body = JSON.stringify(plan);
     }
 
