@@ -16,6 +16,7 @@ const files = new Map([
   ['/', ['public/index.html', 'text/html; charset=utf-8']],
   ['/diary.html', ['public/diary.html', 'text/html; charset=utf-8']],
   ['/account.js', ['public/account.js', 'text/javascript; charset=utf-8']],
+  ['/observation.js', ['public/observation.js', 'text/javascript; charset=utf-8']],
   ['/app.js', ['public/app.js', 'text/javascript; charset=utf-8']],
   ['/tasks.js', ['public/tasks.js', 'text/javascript; charset=utf-8']],
   ['/execution.js', ['public/execution.js', 'text/javascript; charset=utf-8']],
